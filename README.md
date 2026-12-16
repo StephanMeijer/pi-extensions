@@ -4,7 +4,7 @@ Extensions for the [Pi coding agent](https://pi.dev), packaged as one Pi package
 
 | Extension | What it does |
 |---|---|
-| [`plan-gates`](extensions/plan-gates) | GPT quality gates around [`@narumitw/pi-plan-mode`](https://www.npmjs.com/package/@narumitw/pi-plan-mode): a final verification wave (F1–F4) defined for every plan, a GPT review of the plan, and a GPT review of the work after the plan is implemented. |
+| [`plan-gates`](extensions/plan-gates) | GPT quality gates around [`@narumitw/pi-plan-mode`](https://www.npmjs.com/package/@narumitw/pi-plan-mode): a final verification wave (F1–F4) defined for each plan by default, a GPT review of the plan, and a GPT review of the work after the plan is implemented. |
 
 ## Install
 
@@ -39,16 +39,20 @@ The gates are modelled on the approval gates of [oh-my-openagent](https://github
    - Otherwise there is no GPT run, so edits made to the wave itself survive.
 2. **Plan review.**
    - Each submission of a plan that has not been approved yet is reviewed by GPT. Blocker and major findings block the submission and go back to the agent, which revises and resubmits.
-   - The round limit counts the blocked reviews of one draft, or of one session for inline plans. After 5, Pi asks you before each further round.
+   - The round limit counts the blocked reviews of one draft, or of one session for inline plans. After 5, Pi asks you before each further round. Without an interactive UI (print or RPC mode), it does not ask and treats the round as declined.
    - The count resets when a plan is approved or when you decline another round.
-   - If GPT fails, or you decline, the plan goes through unreviewed, with a warning.
+   - If GPT fails, or you decline, the plan goes through unreviewed, with a warning. If you cancel the run while the wave or review is running, the submission is blocked instead.
+   - Defining the wave can fail, for example when GPT is unavailable or the plan would exceed pi-plan-mode's size limit. The plan then goes on without it, with a warning.
 
 **After the agent implements the plan** (when its run settles):
 
-- Four reviewers, one per gate, check the work in parallel. They see the plan, the git diff since implementation started and the implementation transcript.
+- Four reviewers, one per gate, check the work in parallel. They see the plan, the implementation transcript, and the git diff against the commit recorded when implementation started (or against `HEAD` when none was recorded). Files that already had uncommitted changes at kickoff are listed, because the diff includes those earlier edits too.
 - Gaps go back to the agent. For each one, it either fixes it or argues with evidence why not; reviewers accept specific, evidence-backed arguments and reject vague ones.
-- Follow-up rounds of an open wave re-run only the gates that have not approved yet. After 5 automatic rounds, Pi asks before each further round.
-- A reviewer that cannot run is reported and retried later; it never blocks the agent. A wave with reviewers that did not run is incomplete, not passed.
+- Follow-up rounds of an open wave re-run only the gates that have not approved yet. After 5 automatic rounds, Pi asks before each further round. Without an interactive UI, it stops verifying that plan instead.
+- A reviewer that cannot run is reported and retried after the agent's next run; it never blocks the agent, and a wave never passes while one of its gates has not approved:
+  - If another gate rejected in the same round, the gaps go back to the agent as usual.
+  - If no gate rejected, the round is recorded as incomplete.
+  - If every reviewer in the round failed, Pi only warns, and no round is recorded.
 - `/verify` never asks. It continues an open wave, or starts a fresh one with all four gates after a passed or stopped wave. With no plan kickoff in the session, it falls back to the latest submitted plan.
 
 ### Commands
